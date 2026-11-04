@@ -112,6 +112,7 @@
             <div class="well well-sm">
                 <div class="row">
                     <div class="col-sm-18">
+                        <h3 class="pull-left"><b>Istruzioni</b></h3>
                         <h3 class="pull-left">Nella prossima pagina appariranno delle parole come quelle che vede qui sotto. Il suo compito è di memorizzare la loro posizione per il tempo indicato.</h3>
                     
                         <div>

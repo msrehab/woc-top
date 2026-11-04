@@ -96,7 +96,7 @@
                 </c:if>
 
                 <div>
-                    <p><a class="btn btn-lg btn-success" onclick="post('patientform')" role="button">Nuovo  <!--paziente-->partecipante</a></p>
+                    <p><a class="btn btn-lg btn-success" onclick="post('patientform')" role="button">Nuovo partecipante</a></p>
                 </div>
                 <!--div class="col-lg-4">
                     <p><form>

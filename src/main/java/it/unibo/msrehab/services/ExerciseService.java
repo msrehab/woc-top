@@ -79,7 +79,6 @@ public class ExerciseService
 
     public ExerciseService()
     {
-        super();
         this.exElementController = new ExElementController(model);
         this.historyController = new HistoryController(model);
         this.sessionController = new MSRSessionController(model);
@@ -2318,16 +2317,9 @@ public class ExerciseService
             org.springframework.ui.Model model)
     {
         logger.info("attention1phase3()");
-        if (patientid == -1)
-        {
-            if (difficulty.equals("training"))
-                return new ModelAndView("redirect: patienttraining");
-            else
-                return new ModelAndView("redirect: patientdemo");
-        }
 
         if (difficulty.equals("training") || difficulty.equals("demo"))
-            return new ModelAndView("redirect: patienttraining");
+            return new ModelAndView("redirect: patientrehabilitation");
 
         Exercise exercise = exerciseController.getEntity(exerciseid);
 
@@ -2661,15 +2653,8 @@ public class ExerciseService
             HttpServletResponse response,
             org.springframework.ui.Model model)
     {
-        if (patientid == -1)
-            if (difficulty.equals("training"))
-                return new ModelAndView("redirect: patienttraining");
-            else
-                return new ModelAndView("redirect: patientdemo");
-
-
         if (difficulty.equals("training") || difficulty.equals("demo"))
-            return new ModelAndView("redirect: patienttraining");
+            return new ModelAndView("redirect: patientrehabilitation");
 
 
         Exercise exercise = exerciseController.getEntity(exerciseid);
@@ -3164,151 +3149,138 @@ public class ExerciseService
             org.springframework.ui.Model model,
             HttpServletRequest request, HttpServletResponse response) throws ServletException, IOException
     {
-        if (patientid == -1)
+        if (difficulty.equals("training") || difficulty.equals("demo"))
+            return new ModelAndView("redirect: patientrehabilitation");
+        Exercise exercise = exerciseController.getEntity(exerciseid);
+        History history = historyController.getEntity(assignmentid);
+
+
+        history.setExid(exerciseid);
+        history.setPassed(passed);
+        history.setUserid(patientid);
+        history.setpTime(pTime);
+        history.setpCorrect(pCorrect);
+        history.setpMissed(pMissed);
+        history.setpWrong(pWrong);
+        history.setMaxtime(time * nelementspertarget * iterations);
+        history.setDifficulty(difficulty);
+
+        // Calculate performance
+        double ft = Double.NaN;
+        ft = fitnessController.calculateFitness(false, history);
+        history.setAbsperformance(ft);
+        ft = fitnessController.calculateFitness(true, history);
+        history.setRelperformance(ft);
+
+        history.setPassed(passed);
+        history.setPassThreshold(fitnessController.getEntity(exerciseid).getThr());
+        history.setLevel(level);
+        history.setSessid(sessid);
+        history.setLevelStrategy(History.LevelStrategy.INCREMENTAL);
+
+        Long t = LocalDateTime.now().toDateTime().getMillis();
+        history.setFinishTimestamp(t);
+
+
+        String url;
+        HttpSession httpSess = request.getSession();
+
+        Integer[] diffVar = null;
+        if (ATT_ALT.toString().equals(type))
         {
-            if (difficulty.equals("training"))
-                return new ModelAndView("redirect: patienttraining");
-            else
-                return new ModelAndView("redirect: patientdemo");
-        } else
+            diffVar = (Integer[]) (httpSess.getAttribute("diffVar3"));
+        } else if (ATT_ALT_FAC.toString().equals(type))
         {
-            if (difficulty.equals("training") || difficulty.equals("demo"))
-                return new ModelAndView("redirect: patientrehabilitation");
-            else
-            {
-                Exercise exercise = exerciseController.getEntity(exerciseid);
-                History history = historyController.getEntity(assignmentid);
-
-
-                history.setExid(exerciseid);
-                history.setPassed(passed);
-                history.setUserid(patientid);
-                history.setpTime(pTime);
-                history.setpCorrect(pCorrect);
-                history.setpMissed(pMissed);
-                history.setpWrong(pWrong);
-                history.setMaxtime(time * nelementspertarget * iterations);
-                history.setDifficulty(difficulty);
-
-                // Calculate performance
-                double ft = Double.NaN;
-                ft = fitnessController.calculateFitness(false, history);
-                history.setAbsperformance(ft);
-                ft = fitnessController.calculateFitness(true, history);
-                history.setRelperformance(ft);
-
-                history.setPassed(passed);
-                history.setPassThreshold(fitnessController.getEntity(exerciseid).getThr());
-                history.setLevel(level);
-                history.setSessid(sessid);
-                history.setLevelStrategy(History.LevelStrategy.INCREMENTAL);
-
-                Long t = LocalDateTime.now().toDateTime().getMillis();
-                history.setFinishTimestamp(t);
-
-
-                String url;
-                HttpSession httpSess = request.getSession();
-
-                Integer[] diffVar = null;
-                if (ATT_ALT.toString().equals(type))
-                {
-                    diffVar = (Integer[]) (httpSess.getAttribute("diffVar3"));
-                } else if (ATT_ALT_FAC.toString().equals(type))
-                {
-                    diffVar = (Integer[]) (httpSess.getAttribute("diffVar3Fac"));
-                } else if (ATT_ALT_ORI.toString().equals(type))
-                {
-                    diffVar = (Integer[]) (httpSess.getAttribute("diffVar3Ori"));
-                }
-
-                // Check if the difficulty has been
-                // increased / decreased by the operator
-
-                double relFt = fitnessController.calculateRelativePerformance(difficulty, ft);
-                history.setRelperformance(relFt);
-
-                historyController.putEntity(history);
-
-
-                if (level != null && level >= exercise.getMaxLevel() && passed) // Max level is completed, mark session as done and redirect user to home
-                {
-                    if (!sessionController.updateExerciseDone(sessid, exerciseid, true))
-                    {
-                        logger.error("Error updating MSRSession to DB");
-                        model.addAttribute("message", "ERRORE GRAVE: interrompere l'uso del sistema e contattare l'assistenza");
-                        model.addAttribute("back", "patienthome");
-                        model.addAttribute("home", "patienthome");
-                        return new ModelAndView("error");
-                    }
-                    notificationsController.notifyExerciseCompleted(patientid, exerciseid);
-                    return new ModelAndView("redirect:patienthome");
-                }
-
-
-                // Forward patient to next level
-                History assignment = createNextAssigment(exerciseid, patientid, sessid, difficulty);
-                level = assignment.getLevel();
-                difficulty = exercise.getDifficulty(level);
-
-
-                httpSess = request.getSession();
-
-                diffVar = null;
-                if (ATT_DIV.toString().equals(type))
-                    diffVar = (Integer[]) (httpSess.getAttribute("diffVar4"));
-                else if (ATT_DIV_FAC.toString().equals(type))
-                    diffVar = (Integer[]) (httpSess.getAttribute("diffVar4Fac"));
-                else if (ATT_DIV_ORI.toString().equals(type))
-                    diffVar = (Integer[]) (httpSess.getAttribute("diffVar4Ori"));
-                else if (ATT_ALT.toString().equals(type))
-                    diffVar = (Integer[]) (httpSess.getAttribute("diffVar3"));
-
-
-                Map<String, Object> parameters = createParametersAttention3(level, diffVar);
-
-                // Non presente in attention1, non e' chiaro il perche
-                httpSess.setAttribute("diffVar6", diffVar);
-
-
-                iterations = (Integer) (parameters.get("iterations"));
-                nelementspertarget = (Integer) (parameters.get("nelementspertarget"));
-                color = (String) (parameters.get("color"));
-                frequenza = (Double) (parameters.get("frequenza"));
-                time = (Double) (parameters.get("time"));
-                Integer assignmentId = assignment.getId();
-
-
-                url = "/attention3phase1"
-                        + "?difficulty=" + difficulty
-                        + "&level=" + level
-                        + "&patientid=" + patientid
-                        + "&exerciseid=" + exerciseid
-                        + "&category=" + category
-                        + "&lastexercisepassed=" + false
-                        + "&iterations=" + iterations
-                        + "&nelementspertarget=" + nelementspertarget
-                        + "&color=" + color
-                        + "&frequenza=" + frequenza
-                        + "&time=" + time
-                        + "&sessid=" + sessid
-                        + "&type=" + type
-                        + "&exname=" + exname
-                        + "&assignmentid=" + assignmentId
-                        ;
-
-
-
-                if (ATT_ALT.toString().equals(type))
-                    httpSess.setAttribute("diffVar3", diffVar);
-                else if (ATT_ALT_FAC.toString().equals(type))
-                    httpSess.setAttribute("diffVar3Fac", diffVar);
-                else if (ATT_ALT_ORI.toString().equals(type))
-                    httpSess.setAttribute("diffVar3Ori", diffVar);
-
-                return new ModelAndView("redirect:" + url);
-            }
+            diffVar = (Integer[]) (httpSess.getAttribute("diffVar3Fac"));
+        } else if (ATT_ALT_ORI.toString().equals(type))
+        {
+            diffVar = (Integer[]) (httpSess.getAttribute("diffVar3Ori"));
         }
+
+        // Check if the difficulty has been
+        // increased / decreased by the operator
+
+        double relFt = fitnessController.calculateRelativePerformance(difficulty, ft);
+        history.setRelperformance(relFt);
+
+        historyController.putEntity(history);
+
+
+        if (level != null && level >= exercise.getMaxLevel() && passed) // Max level is completed, mark session as done and redirect user to home
+        {
+            if (!sessionController.updateExerciseDone(sessid, exerciseid, true))
+            {
+                logger.error("Error updating MSRSession to DB");
+                model.addAttribute("message", "ERRORE GRAVE: interrompere l'uso del sistema e contattare l'assistenza");
+                model.addAttribute("back", "patienthome");
+                model.addAttribute("home", "patienthome");
+                return new ModelAndView("error");
+            }
+            notificationsController.notifyExerciseCompleted(patientid, exerciseid);
+            return new ModelAndView("redirect:patienthome");
+        }
+
+
+        // Forward patient to next level
+        History assignment = createNextAssigment(exerciseid, patientid, sessid, difficulty);
+        level = assignment.getLevel();
+        difficulty = exercise.getDifficulty(level);
+
+
+        httpSess = request.getSession();
+
+        diffVar = null;
+        if (ATT_DIV.toString().equals(type))
+            diffVar = (Integer[]) (httpSess.getAttribute("diffVar4"));
+        else if (ATT_DIV_FAC.toString().equals(type))
+            diffVar = (Integer[]) (httpSess.getAttribute("diffVar4Fac"));
+        else if (ATT_DIV_ORI.toString().equals(type))
+            diffVar = (Integer[]) (httpSess.getAttribute("diffVar4Ori"));
+        else if (ATT_ALT.toString().equals(type))
+            diffVar = (Integer[]) (httpSess.getAttribute("diffVar3"));
+
+
+        Map<String, Object> parameters = createParametersAttention3(level, diffVar);
+
+        // Non presente in attention1, non e' chiaro il perche
+        httpSess.setAttribute("diffVar6", diffVar);
+
+
+        iterations = (Integer) (parameters.get("iterations"));
+        nelementspertarget = (Integer) (parameters.get("nelementspertarget"));
+        color = (String) (parameters.get("color"));
+        frequenza = (Double) (parameters.get("frequenza"));
+        time = (Double) (parameters.get("time"));
+        Integer assignmentId = assignment.getId();
+
+
+        url = "/attention3phase1"
+                + "?difficulty=" + difficulty
+                + "&level=" + level
+                + "&patientid=" + patientid
+                + "&exerciseid=" + exerciseid
+                + "&category=" + category
+                + "&lastexercisepassed=" + false
+                + "&iterations=" + iterations
+                + "&nelementspertarget=" + nelementspertarget
+                + "&color=" + color
+                + "&frequenza=" + frequenza
+                + "&time=" + time
+                + "&sessid=" + sessid
+                + "&type=" + type
+                + "&exname=" + exname
+                + "&assignmentid=" + assignmentId;
+
+        if (ATT_ALT.toString().equals(type))
+            httpSess.setAttribute("diffVar3", diffVar);
+        else if (ATT_ALT_FAC.toString().equals(type))
+            httpSess.setAttribute("diffVar3Fac", diffVar);
+        else if (ATT_ALT_ORI.toString().equals(type))
+            httpSess.setAttribute("diffVar3Ori", diffVar);
+
+        return new ModelAndView("redirect:" + url);
+
+
     }
 
 
@@ -3562,14 +3534,8 @@ public class ExerciseService
             org.springframework.ui.Model model,
             HttpServletRequest request, HttpServletResponse response) throws ServletException, IOException
     {
-        if (patientid == -1)
-            if (difficulty.equals("training"))
-                return new ModelAndView("redirect: patienttraining");
-            else
-                return new ModelAndView("redirect: patientdemo");
-
         if (difficulty.equals("training") || difficulty.equals("demo"))
-            return new ModelAndView("redirect: patienttraining");
+            return new ModelAndView("redirect: patientrehabilitation");
 
         Exercise exercise = exerciseController.getEntity(exerciseid);
         History history = historyController.getEntity(assignmentid);
@@ -3826,16 +3792,8 @@ public class ExerciseService
             HttpServletResponse response,
             org.springframework.ui.Model model)
     {
-        logger.info("reflexes1phase3()");
-        if (patientid == -1)
-            if (difficulty.equals("training"))
-                return new ModelAndView("redirect: patienttraining");
-            else
-                return new ModelAndView("redirect: patientdemo");
-
-
         if (difficulty.equals("training") || difficulty.equals("demo"))
-            return new ModelAndView("redirect: patienttraining");
+            return new ModelAndView("redirect: patientrehabilitation");
 
         Exercise exercise = exerciseController.getEntity(exerciseid);
         History history = historyController.getEntity(assignmentid);
@@ -4177,51 +4135,38 @@ public class ExerciseService
             org.springframework.ui.Model model,
             HttpServletRequest request, HttpServletResponse response) throws IOException, ServletException
     {
-
-        if (patientid == -1)
-        {
-            if (difficulty.equals("training"))
-            {
-                return new ModelAndView("redirect: patienttraining");
-            } else
-            {  //difficulty.equals("demo"))
-                return new ModelAndView("redirect: patientdemo");
-            }
-        } else if (difficulty.equals("training") || difficulty.equals("demo"))
-        {
+        if (difficulty.equals("training") || difficulty.equals("demo"))
             return new ModelAndView("redirect: patientrehabilitation");
-        } else
-        {
-            int newLevel = changeDiffController.findChangedLevel(exerciseid, patientid, sessid, -1);
+        int newLevel = changeDiffController.findChangedLevel(exerciseid, patientid, sessid, -1);
 
 
-            History history = historyController.findLastUnsolvedByUserAndExerciseAndSession(patientid, exerciseid, sessid)
-                    .orElseThrow(() -> new IllegalStateException("An assigned history must be present"))
-                    ;
+        History history = historyController.findLastUnsolvedByUserAndExerciseAndSession(patientid, exerciseid, sessid)
+                .orElseThrow(() -> new IllegalStateException("An assigned history must be present"))
+                ;
 
-            history.setExid(exerciseid);
-            history.setPassed(passed);
-            history.setUserid(patientid);
-            history.setpTime(pTime);
-            history.setpCorrect(pCorrect);
-            history.setpMissed(pMissed);
-            history.setpWrong(pWrong);
-            history.setMaxtime((double) time * nelements);
-            //history.setStatus(SessionValue.valueOf(session).ordinal());
-            //history.setDifficulty(session);
-            history.setDifficulty(difficulty);
+        history.setExid(exerciseid);
+        history.setPassed(passed);
+        history.setUserid(patientid);
+        history.setpTime(pTime);
+        history.setpCorrect(pCorrect);
+        history.setpMissed(pMissed);
+        history.setpWrong(pWrong);
+        history.setMaxtime((double) time * nelements);
+        //history.setStatus(SessionValue.valueOf(session).ordinal());
+        //history.setDifficulty(session);
+        history.setDifficulty(difficulty);
 
-            // Calculate performance
-            double ft = Double.NaN;
-            ft = fitnessController.calculateFitness(false, history);
-            history.setAbsperformance(ft);
-            ft = fitnessController.calculateFitness(true, history);
-            history.setRelperformance(ft);
+        // Calculate performance
+        double ft = Double.NaN;
+        ft = fitnessController.calculateFitness(false, history);
+        history.setAbsperformance(ft);
+        ft = fitnessController.calculateFitness(true, history);
+        history.setRelperformance(ft);
 
-            Long t = LocalDateTime.now().toDateTime().getMillis();
-            history.setFinishTimestamp(t);
-            history.setLevel(level);
-            history.setSessid(sessid);
+        Long t = LocalDateTime.now().toDateTime().getMillis();
+        history.setFinishTimestamp(t);
+        history.setLevel(level);
+        history.setSessid(sessid);
 
           /*  if (historyController.addRecord(history) == -1) {
                 logger.error("Error adding History to DB");
@@ -4231,142 +4176,142 @@ public class ExerciseService
                 return new ModelAndView("error");
             }*/
 
-            // Check if the difficulty has been
-            // increased / decreased by the operator                
-            String url;
+        // Check if the difficulty has been
+        // increased / decreased by the operator
+        String url;
 
-            //boolean lastExercisePassed = false;
-            HttpSession httpSess = request.getSession();
+        //boolean lastExercisePassed = false;
+        HttpSession httpSess = request.getSession();
 
-            Integer[] diffVar = null;
-            if (MEM_VIS_1.toString().equals(type))
+        Integer[] diffVar = null;
+        if (MEM_VIS_1.toString().equals(type))
+        {
+            //lastExercisePassed = lastExerciseMem1Passed;
+            diffVar = (Integer[]) (httpSess.getAttribute("diffVar5"));
+            //diffVar = diffVar5;
+        } else if (MEM_VIS_1_FAC.toString().equals(type))
+        {
+            //lastExercisePassed = lastExerciseMem1FacPassed;
+            diffVar = (Integer[]) (httpSess.getAttribute("diffVar5Fac"));
+            //diffVar = diffVar5Fac;
+        } else if (MEM_VIS_1_ORI.toString().equals(type))
+        {
+            //lastExercisePassed = lastExerciseMem1OriPassed;
+            diffVar = (Integer[]) (httpSess.getAttribute("diffVar5Ori"));
+            //diffVar = diffVar5Ori;
+        }
+
+        if ((lastexercisepassed && passed) || (newLevel != -1))
+        {
+            // increase difficulty
+            if (newLevel != -1)
             {
-                //lastExercisePassed = lastExerciseMem1Passed;
-                diffVar = (Integer[]) (httpSess.getAttribute("diffVar5"));
-                //diffVar = diffVar5;
-            } else if (MEM_VIS_1_FAC.toString().equals(type))
+                level = newLevel;
+            } else
             {
-                //lastExercisePassed = lastExerciseMem1FacPassed;
-                diffVar = (Integer[]) (httpSess.getAttribute("diffVar5Fac"));
-                //diffVar = diffVar5Fac;
-            } else if (MEM_VIS_1_ORI.toString().equals(type))
-            {
-                //lastExercisePassed = lastExerciseMem1OriPassed;
-                diffVar = (Integer[]) (httpSess.getAttribute("diffVar5Ori"));
-                //diffVar = diffVar5Ori;
+                level++;
             }
+            if (level >= 1 && level <= 3)
+            {
+                difficulty = "easy";
+            } else if (level >= 4 && level <= 7)
+            {
+                difficulty = "medium";
+            } else if (level >= 8)
+            {
+                difficulty = "difficult";
+            }
+            history.setDifficulty(difficulty);
+            history.setLevel(level);
 
+
+            //  boolean allMaxFeatures = true;
             if ((lastexercisepassed && passed) || (newLevel != -1))
             {
-                // increase difficulty
-                if (newLevel != -1)
+
+                switch (level)
                 {
-                    level = newLevel;
-                } else
-                {
-                    level++;
+
+                    case 1: // easy min
+                        nelements = 6;//era 6
+                        ntargets = 3;
+                        distractor = "no";
+                        time = 5;
+                        color = "color";
+                        break;
+                    case 2:
+                        nelements = 7;
+                        ntargets = 3;
+                        distractor = "no";
+                        time = 5;
+                        color = "color";
+                        break;
+                    case 3:
+                        nelements = 8;
+                        ntargets = 4;
+                        distractor = "no";
+                        time = 5;
+                        color = "color";
+                        break;
+                    case 4: // medium min
+                        nelements = 9; //era 8
+                        ntargets = 4;
+                        distractor = "no";
+                        time = 5;
+                        color = "color";
+                        break;
+                    case 5:
+                        nelements = 9;//era 8
+                        ntargets = 5;//era 4
+                        distractor = "no";
+                        time = 4;
+                        color = "color";
+                        break;
+                    case 6:
+                        nelements = 9;//era 8
+                        ntargets = 5;//era 4
+                        distractor = "no";
+                        time = 4;
+                        color = "omo";
+                        break;
+                    case 7:
+                        nelements = 10;
+                        ntargets = 6;//era 4
+                        distractor = "no";
+                        time = 4;
+                        color = "omo";
+                        break;
+                    case 8: // difficult min
+                        nelements = 11;//era 10
+                        ntargets = 6;//era 5
+                        distractor = "no";
+                        time = 4;
+                        color = "omo";
+                        break;
+                    case 9:
+                        nelements = 11;//era 10
+                        ntargets = 6;//era 5
+                        distractor = "no";
+                        time = 3;
+                        color = "omo";
+                        break;
+                    case 10:
+                        nelements = 11;//era 10
+                        ntargets = 7;//era 5
+                        distractor = "no";
+                        time = 3;
+                        color = "omo";
+                        break;
+                    case 11:
+                        nelements = 12;//era 10
+                        ntargets = 7;//era 5
+                        distractor = "no";
+                        time = 3;
+                        color = "bw";
+                        break;
                 }
-                if (level >= 1 && level <= 3)
-                {
-                    difficulty = "easy";
-                } else if (level >= 4 && level <= 7)
-                {
-                    difficulty = "medium";
-                } else if (level >= 8)
-                {
-                    difficulty = "difficult";
-                }
-                history.setDifficulty(difficulty);
-                history.setLevel(level);
 
-
-                //  boolean allMaxFeatures = true;
-                if ((lastexercisepassed && passed) || (newLevel != -1))
-                {
-
-                    switch (level)
-                    {
-
-                        case 1: // easy min
-                            nelements = 6;//era 6
-                            ntargets = 3;
-                            distractor = "no";
-                            time = 5;
-                            color = "color";
-                            break;
-                        case 2:
-                            nelements = 7;
-                            ntargets = 3;
-                            distractor = "no";
-                            time = 5;
-                            color = "color";
-                            break;
-                        case 3:
-                            nelements = 8;
-                            ntargets = 4;
-                            distractor = "no";
-                            time = 5;
-                            color = "color";
-                            break;
-                        case 4: // medium min
-                            nelements = 9; //era 8
-                            ntargets = 4;
-                            distractor = "no";
-                            time = 5;
-                            color = "color";
-                            break;
-                        case 5:
-                            nelements = 9;//era 8
-                            ntargets = 5;//era 4
-                            distractor = "no";
-                            time = 4;
-                            color = "color";
-                            break;
-                        case 6:
-                            nelements = 9;//era 8
-                            ntargets = 5;//era 4
-                            distractor = "no";
-                            time = 4;
-                            color = "omo";
-                            break;
-                        case 7:
-                            nelements = 10;
-                            ntargets = 6;//era 4
-                            distractor = "no";
-                            time = 4;
-                            color = "omo";
-                            break;
-                        case 8: // difficult min
-                            nelements = 11;//era 10
-                            ntargets = 6;//era 5
-                            distractor = "no";
-                            time = 4;
-                            color = "omo";
-                            break;
-                        case 9:
-                            nelements = 11;//era 10
-                            ntargets = 6;//era 5
-                            distractor = "no";
-                            time = 3;
-                            color = "omo";
-                            break;
-                        case 10:
-                            nelements = 11;//era 10
-                            ntargets = 7;//era 5
-                            distractor = "no";
-                            time = 3;
-                            color = "omo";
-                            break;
-                        case 11:
-                            nelements = 12;//era 10
-                            ntargets = 7;//era 5
-                            distractor = "no";
-                            time = 3;
-                            color = "bw";
-                            break;
-                    }
-
-                }
+            }
                /*
 
                         allMaxFeatures = true;
@@ -4388,57 +4333,36 @@ public class ExerciseService
 
                     } while (repeatVarSelection && !allMaxFeatures);*/
 
-                //if (allMaxFeatures) {
-                if (level > 11)
+            //if (allMaxFeatures) {
+            if (level > 11)
+            {
+                MSRSession sess = sessionController.findEntity(sessid).orElse(null);
+                JSONArray jsonArr = new JSONArray(sess.getExercises());
+                JSONObject json;
+                boolean sessionEnded = true;
+                for (int i = 0; i < jsonArr.length(); i++)
                 {
-                    MSRSession sess = sessionController.findEntity(sessid).orElse(null);
-                    JSONArray jsonArr = new JSONArray(sess.getExercises());
-                    JSONObject json;
-                    boolean sessionEnded = true;
-                    for (int i = 0; i < jsonArr.length(); i++)
+                    json = jsonArr.getJSONObject(i);
+                    if (json.getInt("id") == exerciseid)
                     {
-                        json = jsonArr.getJSONObject(i);
-                        if (json.getInt("id") == exerciseid)
-                        {
-                            json.put("done", true);
-                            jsonArr.put(i, json);
-                        }
-                        sessionEnded = sessionEnded && json.getBoolean("done");
+                        json.put("done", true);
+                        jsonArr.put(i, json);
                     }
-                    sess.setExercises(jsonArr.toString());
-                    sess.setActive(!sessionEnded);
-                    sessionController.updateEntity(sess);
-                    url = "patienthome";
-                } else
-                {
-                    url = "/memory1phase1"
-                            + "?difficulty=" + difficulty
-                            + "&level=" + level
-                            + "&patientid=" + patientid
-                            + "&exerciseid=" + exerciseid
-                            + "&category=" + category
-                            + "&lastexercisepassed=" + false
-                            + "&nelements=" + nelements
-                            + "&ntargets=" + ntargets
-                            + "&color=" + color
-                            + "&distractor=" + distractor
-                            + "&time=" + time
-                            + "&sessid=" + sessid
-                            + "&type=" + type
-                            + "&exname=" + exname;
-
-                    //lastExercisePassed = false;
+                    sessionEnded = sessionEnded && json.getBoolean("done");
                 }
+                sess.setExercises(jsonArr.toString());
+                sess.setActive(!sessionEnded);
+                sessionController.updateEntity(sess);
+                url = "patienthome";
             } else
             {
-                // same difficulty different exercise
                 url = "/memory1phase1"
                         + "?difficulty=" + difficulty
                         + "&level=" + level
                         + "&patientid=" + patientid
                         + "&exerciseid=" + exerciseid
                         + "&category=" + category
-                        + "&lastexercisepassed=" + passed
+                        + "&lastexercisepassed=" + false
                         + "&nelements=" + nelements
                         + "&ntargets=" + ntargets
                         + "&color=" + color
@@ -4448,31 +4372,52 @@ public class ExerciseService
                         + "&type=" + type
                         + "&exname=" + exname;
 
-                //lastExercisePassed = passed;
+                //lastExercisePassed = false;
             }
+        } else
+        {
+            // same difficulty different exercise
+            url = "/memory1phase1"
+                    + "?difficulty=" + difficulty
+                    + "&level=" + level
+                    + "&patientid=" + patientid
+                    + "&exerciseid=" + exerciseid
+                    + "&category=" + category
+                    + "&lastexercisepassed=" + passed
+                    + "&nelements=" + nelements
+                    + "&ntargets=" + ntargets
+                    + "&color=" + color
+                    + "&distractor=" + distractor
+                    + "&time=" + time
+                    + "&sessid=" + sessid
+                    + "&type=" + type
+                    + "&exname=" + exname;
 
-
-            historyController.putEntity(history);
-
-            if (MEM_VIS_1.toString().equals(type))
-            {
-                //lastExerciseMem1Passed = lastExercisePassed;
-                httpSess.setAttribute("diffVar5", diffVar);
-                //diffVar5 = diffVar;
-            } else if (MEM_VIS_1_FAC.toString().equals(type))
-            {
-                //lastExerciseMem1FacPassed = lastExercisePassed;
-                httpSess.setAttribute("diffVar5Fac", diffVar);
-                //diffVar5Fac = diffVar;
-            } else if (MEM_VIS_1_ORI.toString().equals(type))
-            {
-                //lastExerciseMem1OriPassed = lastExercisePassed;
-                httpSess.setAttribute("diffVar5Ori", diffVar);
-                //diffVar5Ori = diffVar;
-            }
-
-            return new ModelAndView("redirect:" + url);
+            //lastExercisePassed = passed;
         }
+
+
+        historyController.putEntity(history);
+
+        if (MEM_VIS_1.toString().equals(type))
+        {
+            //lastExerciseMem1Passed = lastExercisePassed;
+            httpSess.setAttribute("diffVar5", diffVar);
+            //diffVar5 = diffVar;
+        } else if (MEM_VIS_1_FAC.toString().equals(type))
+        {
+            //lastExerciseMem1FacPassed = lastExercisePassed;
+            httpSess.setAttribute("diffVar5Fac", diffVar);
+            //diffVar5Fac = diffVar;
+        } else if (MEM_VIS_1_ORI.toString().equals(type))
+        {
+            //lastExerciseMem1OriPassed = lastExercisePassed;
+            httpSess.setAttribute("diffVar5Ori", diffVar);
+            //diffVar5Ori = diffVar;
+        }
+
+        return new ModelAndView("redirect:" + url);
+
     }
 
 
@@ -4695,15 +4640,8 @@ public class ExerciseService
             HttpServletResponse response
     )
     {
-        if (patientid == -1)
-            if (difficulty.equals("training"))
-                return new ModelAndView("redirect: patienttraining");
-            else
-                return new ModelAndView("redirect: patientdemo");
-
-
         if (difficulty.equals("training") || difficulty.equals("demo"))
-            return new ModelAndView("redirect: patienttraining");
+            return new ModelAndView("redirect: patientrehabilitation");
 
         Exercise exercise = exerciseController.getEntity(exerciseid);
 
@@ -5003,14 +4941,8 @@ public class ExerciseService
             org.springframework.ui.Model model,
             HttpServletRequest request, HttpServletResponse response)
     {
-        if (patientid == -1)
-            if (difficulty.equals("training"))
-                return new ModelAndView("redirect: patienttraining");
-            else
-                return new ModelAndView("redirect: patientdemo");
-
         if (difficulty.equals("training") || difficulty.equals("demo"))
-            return new ModelAndView("redirect: patienttraining");
+            return new ModelAndView("redirect: patientrehabilitation");
 
         Exercise exercise = exerciseController.getEntity(exerciseid);
         History history = historyController.getEntity(assignmentid);
@@ -5372,51 +5304,36 @@ public class ExerciseService
             org.springframework.ui.Model model,
             HttpServletRequest request, HttpServletResponse response) throws ServletException, IOException
     {
-
-        if (patientid == -1)
-        {
-            if (difficulty.equals("training"))
-            {
-                return new ModelAndView("redirect: patienttraining");
-            } else
-            {  //difficulty.equals("demo"))
-                return new ModelAndView("redirect: patientdemo");
-            }
-        } else
-        {
-            if (difficulty.equals("training") || difficulty.equals("demo"))
-            {
-                return new ModelAndView("redirect: patientrehabilitation");
-            } else
-            {
-                int newLevel = changeDiffController.findChangedLevel(exerciseid, patientid, sessid, -1);
+        if (difficulty.equals("training") || difficulty.equals("demo"))
+            return new ModelAndView("redirect: patientrehabilitation");
+        int newLevel = changeDiffController.findChangedLevel(exerciseid, patientid, sessid, -1);
 
 
-                History history = historyController.findLastUnsolvedByUserAndExerciseAndSession(patientid, exerciseid, sessid)
-                        .orElseThrow(() -> new IllegalStateException("An assigned history must be present"));
-                ;
-                history.setExid(exerciseid);
-                history.setPassed(passed);
-                history.setUserid(patientid);
-                history.setpTime(pTime);
-                history.setpCorrect(pCorrect);
-                history.setpMissed(pMissed);
-                history.setpWrong(pWrong);
-                history.setMaxtime((double) time * nfaces * 60); // time is in minutes
-                history.setDifficulty(difficulty);
+        History history = historyController.findLastUnsolvedByUserAndExerciseAndSession(patientid, exerciseid, sessid)
+                .orElseThrow(() -> new IllegalStateException("An assigned history must be present"));
+        ;
+        history.setExid(exerciseid);
+        history.setPassed(passed);
+        history.setUserid(patientid);
+        history.setpTime(pTime);
+        history.setpCorrect(pCorrect);
+        history.setpMissed(pMissed);
+        history.setpWrong(pWrong);
+        history.setMaxtime((double) time * nfaces * 60); // time is in minutes
+        history.setDifficulty(difficulty);
 
-                // Calculate performance
-                double ft = Double.NaN;
-                ft = fitnessController.calculateFitness(false, history);
-                history.setAbsperformance(ft);
-                ft = fitnessController.calculateFitness(true, history);
-                history.setRelperformance(ft);
+        // Calculate performance
+        double ft = Double.NaN;
+        ft = fitnessController.calculateFitness(false, history);
+        history.setAbsperformance(ft);
+        ft = fitnessController.calculateFitness(true, history);
+        history.setRelperformance(ft);
 
-                Long t = LocalDateTime.now().toDateTime().getMillis();
-                history.setFinishTimestamp(t);
+        Long t = LocalDateTime.now().toDateTime().getMillis();
+        history.setFinishTimestamp(t);
 
-                history.setLevel(level);
-                history.setSessid(sessid);
+        history.setLevel(level);
+        history.setSessid(sessid);
 
               /*  if (historyController.addRecord(history)==-1) {
                     logger.error("Error adding History to DB");
@@ -5426,220 +5343,218 @@ public class ExerciseService
                     return new ModelAndView("error");                    
                 }*/
 
-                String url;
-                HttpSession httpSess = request.getSession();
-                Integer[] diffVar = (Integer[]) (httpSess.getAttribute("diffVar8"));
+        String url;
+        HttpSession httpSess = request.getSession();
+        Integer[] diffVar = (Integer[]) (httpSess.getAttribute("diffVar8"));
 
-                if ((lastexercisepassed && passed) || (newLevel != -1))
-                {
-                    // set difficulty
-                    if (newLevel != -1)
-                    {
-                        level = newLevel;
-                    } else
-                    {
-                        level++;
-                    }
-                    history.setLevel(level);
-
-                    //inizio modoficia gennaio 2022
-
-                    switch (level)
-                    {
-
-                        case 1: // easy min
-                            nfaces = 2;
-                            diffVar[0] = 1;
-                            time = 60;      // 1 hour = unlimited
-                            diffVar[1] = 1;
-                            name = "name-surname";
-                            diffVar[2] = 1;
-                            namediff = "common";
-                            diffVar[3] = 1;
-                            break;
-                        case 2: // easy min
-                            nfaces = 3;
-                            diffVar[0] = 1;
-                            time = 60;      // 1 hour = unlimited
-                            diffVar[1] = 1;
-                            name = "surname";
-                            diffVar[2] = 1;
-                            namediff = "common";
-                            diffVar[3] = 1;
-                            break;
-                        case 3:
-                            nfaces = 3;
-                            diffVar[0] = 1;
-                            time = 60;      // 1 hour = unlimited
-                            diffVar[1] = 1;
-                            name = "name-surname";
-                            diffVar[2] = 2;
-                            namediff = "common";
-                            diffVar[3] = 1;
-                            break;
-                        case 4:
-                            nfaces = 4;
-                            diffVar[0] = 1;
-                            time = 60;      // 1 hour = unlimited
-                            diffVar[1] = 1;
-                            name = "surname";
-                            diffVar[2] = 2;
-                            namediff = "common";
-                            diffVar[3] = 2;
-                            break;
-                        case 5: // easy max
-                            nfaces = 4;
-                            diffVar[0] = 1;
-                            time = 60;      // 1 hour = unlimited
-                            diffVar[1] = 1;
-                            name = "name-surname";
-                            diffVar[2] = 2;
-                            namediff = "italian";
-                            diffVar[3] = 3;
-                            break;
-                        case 6: // medium min
-                            nfaces = 5;
-                            diffVar[0] = 2;
-                            time = 60;
-                            diffVar[1] = 2;
-                            name = "surname";
-                            diffVar[2] = 1;
-                            namediff = "common";
-                            diffVar[3] = 1;
-                            break;
-                        case 7:
-                            nfaces = 5;
-                            diffVar[0] = 2;
-                            time = 60;
-                            diffVar[1] = 2;
-                            name = "name-surname";
-                            diffVar[2] = 2;
-                            namediff = "common";
-                            diffVar[3] = 1;
-                            break;
-                        case 8:
-                            nfaces = 6;
-                            diffVar[0] = 2;
-                            time = 60;
-                            diffVar[1] = 2;
-                            name = "surname";
-                            diffVar[2] = 2;
-                            namediff = "italian";
-                            diffVar[3] = 2;
-                            break;
-                        case 9: // medium max
-                            nfaces = 6;
-                            diffVar[0] = 2;
-                            time = 60;
-                            diffVar[1] = 2;
-                            name = "name-surname";
-                            diffVar[2] = 2;
-                            namediff = "italian";
-                            diffVar[3] = 3;
-                            break;
-                        case 10: // difficult min
-                            nfaces = 7;
-                            diffVar[0] = 3;
-                            time = 60;
-                            diffVar[1] = 2;
-                            name = "surname";
-                            diffVar[2] = 2;
-                            namediff = "common";
-                            diffVar[3] = 1;
-                            break;
-                        case 11:
-                            nfaces = 7;
-                            diffVar[0] = 3;
-                            time = 60;
-                            diffVar[1] = 3;
-                            name = "surname";
-                            diffVar[2] = 2;
-                            namediff = "italian";
-                            diffVar[3] = 1;
-                            break;
-
-                    }
-
-                    //fine modifica gennaio 2022
-
-                    if (level > 11)
-                    { // Max level
-                        MSRSession sess = sessionController.findEntity(sessid).orElse(null);
-                        JSONArray jsonArr = new JSONArray(sess.getExercises());
-                        JSONObject json;
-                        boolean sessionEnded = true;
-                        for (int i = 0; i < jsonArr.length(); i++)
-                        {
-                            json = jsonArr.getJSONObject(i);
-                            if (json.getInt("id") == exerciseid)
-                            {
-                                json.put("done", true);
-                                jsonArr.put(i, json);
-                            }
-                            sessionEnded = sessionEnded && json.getBoolean("done");
-                        }
-                        sess.setExercises(jsonArr.toString());
-                        sess.setActive(!sessionEnded);
-                        sessionController.updateEntity(sess);
-                        url = "patienthome";
-                    } else
-                    {
-                        if (level >= 1 && level <= 4)
-                        {
-                            difficulty = "easy";
-                        } else if (level >= 5 && level <= 8)
-                        {
-                            difficulty = "medium";
-                        } else if (level >= 9 && level <= 10)
-                        {
-                            difficulty = "difficult";
-                        }
-                        history.setDifficulty(difficulty);
-
-                        Map<String, Object> parameters = createParametersMemory4(level, diffVar);
-
-                        Integer newnfaces = (Integer) (parameters.get("nfaces"));
-                        Integer newtime = (Integer) (parameters.get("time"));
-                        String newname = (String) (parameters.get("name"));
-                        String newnamediff = (String) (parameters.get("namediff"));
-
-                        url = "/memory4phase1"
-                                + "?difficulty=" + difficulty
-                                + "&level=" + level
-                                + "&patientid=" + patientid
-                                + "&exerciseid=" + exerciseid
-                                + "&category=" + category
-                                + "&lastexercisepassed=" + false
-                                + "&nfaces=" + newnfaces
-                                + "&time=" + newtime
-                                + "&name=" + newname
-                                + "&namediff=" + newnamediff
-                                + "&sessid=" + sessid;
-                        //lastExerciseMem4Passed = false;
-                    }
-                } else
-                {
-                    // same difficulty different exercise
-                    url = "/memory4phase1"
-                            + "?difficulty=" + difficulty
-                            + "&level=" + level
-                            + "&patientid=" + patientid
-                            + "&exerciseid=" + exerciseid
-                            + "&category=" + category
-                            + "&lastexercisepassed=" + passed
-                            + "&nfaces=" + nfaces
-                            + "&time=" + time
-                            + "&name=" + name
-                            + "&namediff=" + namediff
-                            + "&sessid=" + sessid;
-
-                    //lastExerciseMem4Passed = passed;
-                }
-                historyController.putEntity(history);
-                httpSess.setAttribute("diffVar8", diffVar);
-                return new ModelAndView("redirect:" + url);
+        if ((lastexercisepassed && passed) || (newLevel != -1))
+        {
+            // set difficulty
+            if (newLevel != -1)
+            {
+                level = newLevel;
+            } else
+            {
+                level++;
             }
+            history.setLevel(level);
+
+            //inizio modoficia gennaio 2022
+
+            switch (level)
+            {
+
+                case 1: // easy min
+                    nfaces = 2;
+                    diffVar[0] = 1;
+                    time = 60;      // 1 hour = unlimited
+                    diffVar[1] = 1;
+                    name = "name-surname";
+                    diffVar[2] = 1;
+                    namediff = "common";
+                    diffVar[3] = 1;
+                    break;
+                case 2: // easy min
+                    nfaces = 3;
+                    diffVar[0] = 1;
+                    time = 60;      // 1 hour = unlimited
+                    diffVar[1] = 1;
+                    name = "surname";
+                    diffVar[2] = 1;
+                    namediff = "common";
+                    diffVar[3] = 1;
+                    break;
+                case 3:
+                    nfaces = 3;
+                    diffVar[0] = 1;
+                    time = 60;      // 1 hour = unlimited
+                    diffVar[1] = 1;
+                    name = "name-surname";
+                    diffVar[2] = 2;
+                    namediff = "common";
+                    diffVar[3] = 1;
+                    break;
+                case 4:
+                    nfaces = 4;
+                    diffVar[0] = 1;
+                    time = 60;      // 1 hour = unlimited
+                    diffVar[1] = 1;
+                    name = "surname";
+                    diffVar[2] = 2;
+                    namediff = "common";
+                    diffVar[3] = 2;
+                    break;
+                case 5: // easy max
+                    nfaces = 4;
+                    diffVar[0] = 1;
+                    time = 60;      // 1 hour = unlimited
+                    diffVar[1] = 1;
+                    name = "name-surname";
+                    diffVar[2] = 2;
+                    namediff = "italian";
+                    diffVar[3] = 3;
+                    break;
+                case 6: // medium min
+                    nfaces = 5;
+                    diffVar[0] = 2;
+                    time = 60;
+                    diffVar[1] = 2;
+                    name = "surname";
+                    diffVar[2] = 1;
+                    namediff = "common";
+                    diffVar[3] = 1;
+                    break;
+                case 7:
+                    nfaces = 5;
+                    diffVar[0] = 2;
+                    time = 60;
+                    diffVar[1] = 2;
+                    name = "name-surname";
+                    diffVar[2] = 2;
+                    namediff = "common";
+                    diffVar[3] = 1;
+                    break;
+                case 8:
+                    nfaces = 6;
+                    diffVar[0] = 2;
+                    time = 60;
+                    diffVar[1] = 2;
+                    name = "surname";
+                    diffVar[2] = 2;
+                    namediff = "italian";
+                    diffVar[3] = 2;
+                    break;
+                case 9: // medium max
+                    nfaces = 6;
+                    diffVar[0] = 2;
+                    time = 60;
+                    diffVar[1] = 2;
+                    name = "name-surname";
+                    diffVar[2] = 2;
+                    namediff = "italian";
+                    diffVar[3] = 3;
+                    break;
+                case 10: // difficult min
+                    nfaces = 7;
+                    diffVar[0] = 3;
+                    time = 60;
+                    diffVar[1] = 2;
+                    name = "surname";
+                    diffVar[2] = 2;
+                    namediff = "common";
+                    diffVar[3] = 1;
+                    break;
+                case 11:
+                    nfaces = 7;
+                    diffVar[0] = 3;
+                    time = 60;
+                    diffVar[1] = 3;
+                    name = "surname";
+                    diffVar[2] = 2;
+                    namediff = "italian";
+                    diffVar[3] = 1;
+                    break;
+
+            }
+
+            //fine modifica gennaio 2022
+
+            if (level > 11)
+            { // Max level
+                MSRSession sess = sessionController.findEntity(sessid).orElse(null);
+                JSONArray jsonArr = new JSONArray(sess.getExercises());
+                JSONObject json;
+                boolean sessionEnded = true;
+                for (int i = 0; i < jsonArr.length(); i++)
+                {
+                    json = jsonArr.getJSONObject(i);
+                    if (json.getInt("id") == exerciseid)
+                    {
+                        json.put("done", true);
+                        jsonArr.put(i, json);
+                    }
+                    sessionEnded = sessionEnded && json.getBoolean("done");
+                }
+                sess.setExercises(jsonArr.toString());
+                sess.setActive(!sessionEnded);
+                sessionController.updateEntity(sess);
+                url = "patienthome";
+            } else
+            {
+                if (level >= 1 && level <= 4)
+                {
+                    difficulty = "easy";
+                } else if (level >= 5 && level <= 8)
+                {
+                    difficulty = "medium";
+                } else if (level >= 9 && level <= 10)
+                {
+                    difficulty = "difficult";
+                }
+                history.setDifficulty(difficulty);
+
+                Map<String, Object> parameters = createParametersMemory4(level, diffVar);
+
+                Integer newnfaces = (Integer) (parameters.get("nfaces"));
+                Integer newtime = (Integer) (parameters.get("time"));
+                String newname = (String) (parameters.get("name"));
+                String newnamediff = (String) (parameters.get("namediff"));
+
+                url = "/memory4phase1"
+                        + "?difficulty=" + difficulty
+                        + "&level=" + level
+                        + "&patientid=" + patientid
+                        + "&exerciseid=" + exerciseid
+                        + "&category=" + category
+                        + "&lastexercisepassed=" + false
+                        + "&nfaces=" + newnfaces
+                        + "&time=" + newtime
+                        + "&name=" + newname
+                        + "&namediff=" + newnamediff
+                        + "&sessid=" + sessid;
+                //lastExerciseMem4Passed = false;
+            }
+        } else
+        {
+            // same difficulty different exercise
+            url = "/memory4phase1"
+                    + "?difficulty=" + difficulty
+                    + "&level=" + level
+                    + "&patientid=" + patientid
+                    + "&exerciseid=" + exerciseid
+                    + "&category=" + category
+                    + "&lastexercisepassed=" + passed
+                    + "&nfaces=" + nfaces
+                    + "&time=" + time
+                    + "&name=" + name
+                    + "&namediff=" + namediff
+                    + "&sessid=" + sessid;
+
+            //lastExerciseMem4Passed = passed;
         }
+        historyController.putEntity(history);
+        httpSess.setAttribute("diffVar8", diffVar);
+        return new ModelAndView("redirect:" + url);
     }
 
 
@@ -5842,52 +5757,37 @@ public class ExerciseService
             org.springframework.ui.Model model,
             HttpServletRequest request, HttpServletResponse response) throws IOException, ServletException
     {
+        if (difficulty.equals("training") || difficulty.equals("demo"))
+            return new ModelAndView("redirect: patientrehabilitation");
+        int newLevel = changeDiffController.findChangedLevel(exerciseid, patientid, sessid, -1);
 
-        if (patientid == -1)
-        {
-            if (difficulty.equals("training"))
-            {
-                return new ModelAndView("redirect: patienttraining");
-            } else
-            {  //difficulty.equals("demo"))
-                return new ModelAndView("redirect: patientdemo");
-            }
-        } else
-        {
-            if (difficulty.equals("training") || difficulty.equals("demo"))
-            {
-                return new ModelAndView("redirect: patientrehabilitation");
-            } else
-            {
-                int newLevel = changeDiffController.findChangedLevel(exerciseid, patientid, sessid, -1);
+        History history = historyController.findLastUnsolvedByUserAndExerciseAndSession(patientid, exerciseid, sessid)
+                .orElseThrow(() -> new IllegalStateException("An assigned history must be present"));
+        ;
+        history.setExid(exerciseid);
+        history.setPassed(passed);
+        history.setUserid(patientid);
+        history.setpTime(pTime);
+        history.setpCorrect(pCorrect);
+        history.setpMissed(pMissed);
+        history.setpWrong(pWrong);
+        history.setMaxtime((double) time * nelements);
+        history.setDifficulty(difficulty);
+        //history.setStatus(SessionValue.valueOf(session).ordinal());
+        //history.setDifficulty(session);
+        //history.setStatus(new Integer(42));
+        // Calculate performance
+        double ft = Double.NaN;
+        ft = fitnessController.calculateFitness(false, history);
+        history.setAbsperformance(ft);
+        ft = fitnessController.calculateFitness(true, history);
+        history.setRelperformance(ft);
 
-                History history = historyController.findLastUnsolvedByUserAndExerciseAndSession(patientid, exerciseid, sessid)
-                        .orElseThrow(() -> new IllegalStateException("An assigned history must be present"));
-                ;
-                history.setExid(exerciseid);
-                history.setPassed(passed);
-                history.setUserid(patientid);
-                history.setpTime(pTime);
-                history.setpCorrect(pCorrect);
-                history.setpMissed(pMissed);
-                history.setpWrong(pWrong);
-                history.setMaxtime((double) time * nelements);
-                history.setDifficulty(difficulty);
-                //history.setStatus(SessionValue.valueOf(session).ordinal());
-                //history.setDifficulty(session);
-                //history.setStatus(new Integer(42));
-                // Calculate performance
-                double ft = Double.NaN;
-                ft = fitnessController.calculateFitness(false, history);
-                history.setAbsperformance(ft);
-                ft = fitnessController.calculateFitness(true, history);
-                history.setRelperformance(ft);
+        Long t = LocalDateTime.now().toDateTime().getMillis();
+        history.setFinishTimestamp(t);
 
-                Long t = LocalDateTime.now().toDateTime().getMillis();
-                history.setFinishTimestamp(t);
-
-                history.setLevel(level);
-                history.setSessid(sessid);
+        history.setLevel(level);
+        history.setSessid(sessid);
 
             /*    if (historyController.addRecord(history)==-1) {
                     logger.error("Error adding History to DB");
@@ -5897,217 +5797,215 @@ public class ExerciseService
                     return new ModelAndView("error");                    
                 }*/
 
-                // Check if the difficulty has been
-                // increased / decreased by the operator                
-                String url;
-                HttpSession httpSess = request.getSession();
-                Integer[] diffVar = (Integer[]) (httpSess.getAttribute("diffVar10"));
+        // Check if the difficulty has been
+        // increased / decreased by the operator
+        String url;
+        HttpSession httpSess = request.getSession();
+        Integer[] diffVar = (Integer[]) (httpSess.getAttribute("diffVar10"));
 
-                if ((lastexercisepassed && passed) || (newLevel != -1))
-                {
-                    // increase difficulty
-                    if (newLevel != -1)
-                    {
-                        level = newLevel;
-                    } else
-                    {
-                        level++;
-                    }
-                    if (level >= 1 && level <= 4)
-                    {
-                        difficulty = "easy";
-                    } else if (level >= 5 && level <= 7)
-                    {
-                        difficulty = "medium";
-                    } else if (level >= 8)
-                    {
-                        difficulty = "difficult";
-                    }
-                    history.setLevel(level);
-                    history.setDifficulty(difficulty);
-                    int var;
-                    boolean allMaxFeatures, repeatVarSelection;
-                    List<Integer> l = Arrays.asList(diffVar);
-
-
-                    switch (level)
-                    {
-
-                        case 1: // easy min
-                            nelements = 3;
-                            ntargets = 3;
-                            diffVar[0] = 1;
-                            nRigheCol = 2;
-                            diffVar[1] = 1;
-                            time = 3;
-                            diffVar[2] = 1;
-                            color = "color";
-                            diffVar[3] = 1;
-                            break;
-                        case 2:
-                            nelements = 3;//era 4
-                            ntargets = 3;
-                            diffVar[0] = 2;
-                            nRigheCol = 2;
-                            diffVar[1] = 1;
-                            time = 2;
-                            diffVar[2] = 1;
-                            color = "color";
-                            diffVar[3] = 1;
-                            break;
-                        case 3: // medium min
-                            nelements = 4;
-                            ntargets = 4;
-                            diffVar[0] = 2;
-                            nRigheCol = 3;
-                            diffVar[1] = 1;
-                            time = 2;
-                            diffVar[2] = 1;
-                            color = "color";
-                            diffVar[3] = 1;
-                            break;
-                        case 4://min
-                            nelements = 4;
-                            ntargets = 4;
-                            diffVar[0] = 2;
-                            nRigheCol = 3;
-                            diffVar[1] = 1;
-                            time = 2;
-                            diffVar[2] = 1;
-                            color = "omo";
-                            diffVar[3] = 1;
-                            break;
-                        case 5://media
-                            nelements = 5;
-                            ntargets = 5;
-                            diffVar[0] = 3;
-                            nRigheCol = 3;
-                            diffVar[1] = 1;
-                            time = 2;
-                            diffVar[2] = 1;
-                            color = "color";
-                            diffVar[3] = 1;
-                            break;
-                        case 6: //
-                            nelements = 5;
-                            ntargets = 5;
-                            diffVar[0] = 3;
-                            nRigheCol = 3;
-                            diffVar[1] = 1;
-                            time = 2;
-                            diffVar[2] = 1;
-                            color = "omo";
-                            diffVar[3] = 1;
-                            break;
-                        case 7:
-                            nelements = 6;//era 5
-                            ntargets = 6;
-                            diffVar[0] = 3;
-                            nRigheCol = 3;
-                            diffVar[1] = 1;
-                            time = 3;
-                            diffVar[2] = 1;
-                            color = "omo";
-                            diffVar[3] = 1;
-                            break;
-                        case 8://alta
-                            nelements = 6;//era 5
-                            ntargets = 6;
-                            diffVar[0] = 3;
-                            nRigheCol = 3;
-                            diffVar[1] = 1;
-                            time = 3;
-                            diffVar[2] = 1;
-                            color = "bw";
-                            diffVar[3] = 1;
-                            break;
-                        case 9:
-                            nelements = 7;//non c'era
-                            ntargets = 7;
-                            diffVar[0] = 3;
-                            nRigheCol = 3;
-                            diffVar[1] = 1;
-                            time = 3;
-                            diffVar[2] = 1;
-                            color = "omo";
-                            diffVar[3] = 1;
-                            break;
-                        case 10:
-                            nelements = 7;//non c'era
-                            ntargets = 7;
-                            diffVar[0] = 3;
-                            nRigheCol = 3;
-                            diffVar[1] = 1;
-                            time = 3;
-                            diffVar[2] = 1;
-                            color = "bw";
-                            diffVar[3] = 1;
-                            break;
-                    }
-
-
-                    if (level > 10)
-                    {
-                        MSRSession sess = sessionController.findEntity(sessid).orElse(null);
-                        JSONArray jsonArr = new JSONArray(sess.getExercises());
-                        JSONObject json;
-                        boolean sessionEnded = true;
-                        for (int i = 0; i < jsonArr.length(); i++)
-                        {
-                            json = jsonArr.getJSONObject(i);
-                            if (json.getInt("id") == exerciseid)
-                            {
-                                json.put("done", true);
-                                jsonArr.put(i, json);
-                            }
-                            sessionEnded = sessionEnded && json.getBoolean("done");
-                        }
-                        sess.setExercises(jsonArr.toString());
-                        sess.setActive(!sessionEnded);
-                        sessionController.updateEntity(sess);
-                        url = "patienthome";
-                    } else
-                    {
-                        url = "/memory5phase1"
-                                + "?difficulty=" + difficulty
-                                + "&level=" + level
-                                + "&patientid=" + patientid
-                                + "&exerciseid=" + exerciseid
-                                + "&category=" + category
-                                + "&lastexercisepassed=" + lastexercisepassed
-                                + "&nelements=" + nelements
-                                + "&ntargets=" + ntargets
-                                + "&color=" + color
-                                + "&nRigheCol=" + nRigheCol
-                                + "&time=" + time
-                                + "&sessid=" + sessid;
-
-                        //lastExerciseMem2Passed = false;
-                    }
-                } else
-                {
-                    // same difficulty different exercise
-                    url = "/memory5phase1"
-                            + "?difficulty=" + difficulty
-                            + "&level=" + level
-                            + "&patientid=" + patientid
-                            + "&exerciseid=" + exerciseid
-                            + "&category=" + category
-                            + "&lastexercisepassed=" + passed
-                            + "&nelements=" + nelements
-                            + "&ntargets=" + ntargets
-                            + "&color=" + color
-                            + "&nRigheCol=" + nRigheCol
-                            + "&time=" + time
-                            + "&sessid=" + sessid;
-
-                    //lastExerciseMem2Passed = passed;
-                }
-                historyController.putEntity(history);
-                httpSess.setAttribute("diffVar10", diffVar);
-                return new ModelAndView("redirect:" + url);
+        if ((lastexercisepassed && passed) || (newLevel != -1))
+        {
+            // increase difficulty
+            if (newLevel != -1)
+            {
+                level = newLevel;
+            } else
+            {
+                level++;
             }
+            if (level >= 1 && level <= 4)
+            {
+                difficulty = "easy";
+            } else if (level >= 5 && level <= 7)
+            {
+                difficulty = "medium";
+            } else if (level >= 8)
+            {
+                difficulty = "difficult";
+            }
+            history.setLevel(level);
+            history.setDifficulty(difficulty);
+            int var;
+            boolean allMaxFeatures, repeatVarSelection;
+            List<Integer> l = Arrays.asList(diffVar);
+
+
+            switch (level)
+            {
+
+                case 1: // easy min
+                    nelements = 3;
+                    ntargets = 3;
+                    diffVar[0] = 1;
+                    nRigheCol = 2;
+                    diffVar[1] = 1;
+                    time = 3;
+                    diffVar[2] = 1;
+                    color = "color";
+                    diffVar[3] = 1;
+                    break;
+                case 2:
+                    nelements = 3;//era 4
+                    ntargets = 3;
+                    diffVar[0] = 2;
+                    nRigheCol = 2;
+                    diffVar[1] = 1;
+                    time = 2;
+                    diffVar[2] = 1;
+                    color = "color";
+                    diffVar[3] = 1;
+                    break;
+                case 3: // medium min
+                    nelements = 4;
+                    ntargets = 4;
+                    diffVar[0] = 2;
+                    nRigheCol = 3;
+                    diffVar[1] = 1;
+                    time = 2;
+                    diffVar[2] = 1;
+                    color = "color";
+                    diffVar[3] = 1;
+                    break;
+                case 4://min
+                    nelements = 4;
+                    ntargets = 4;
+                    diffVar[0] = 2;
+                    nRigheCol = 3;
+                    diffVar[1] = 1;
+                    time = 2;
+                    diffVar[2] = 1;
+                    color = "omo";
+                    diffVar[3] = 1;
+                    break;
+                case 5://media
+                    nelements = 5;
+                    ntargets = 5;
+                    diffVar[0] = 3;
+                    nRigheCol = 3;
+                    diffVar[1] = 1;
+                    time = 2;
+                    diffVar[2] = 1;
+                    color = "color";
+                    diffVar[3] = 1;
+                    break;
+                case 6: //
+                    nelements = 5;
+                    ntargets = 5;
+                    diffVar[0] = 3;
+                    nRigheCol = 3;
+                    diffVar[1] = 1;
+                    time = 2;
+                    diffVar[2] = 1;
+                    color = "omo";
+                    diffVar[3] = 1;
+                    break;
+                case 7:
+                    nelements = 6;//era 5
+                    ntargets = 6;
+                    diffVar[0] = 3;
+                    nRigheCol = 3;
+                    diffVar[1] = 1;
+                    time = 3;
+                    diffVar[2] = 1;
+                    color = "omo";
+                    diffVar[3] = 1;
+                    break;
+                case 8://alta
+                    nelements = 6;//era 5
+                    ntargets = 6;
+                    diffVar[0] = 3;
+                    nRigheCol = 3;
+                    diffVar[1] = 1;
+                    time = 3;
+                    diffVar[2] = 1;
+                    color = "bw";
+                    diffVar[3] = 1;
+                    break;
+                case 9:
+                    nelements = 7;//non c'era
+                    ntargets = 7;
+                    diffVar[0] = 3;
+                    nRigheCol = 3;
+                    diffVar[1] = 1;
+                    time = 3;
+                    diffVar[2] = 1;
+                    color = "omo";
+                    diffVar[3] = 1;
+                    break;
+                case 10:
+                    nelements = 7;//non c'era
+                    ntargets = 7;
+                    diffVar[0] = 3;
+                    nRigheCol = 3;
+                    diffVar[1] = 1;
+                    time = 3;
+                    diffVar[2] = 1;
+                    color = "bw";
+                    diffVar[3] = 1;
+                    break;
+            }
+
+
+            if (level > 10)
+            {
+                MSRSession sess = sessionController.findEntity(sessid).orElse(null);
+                JSONArray jsonArr = new JSONArray(sess.getExercises());
+                JSONObject json;
+                boolean sessionEnded = true;
+                for (int i = 0; i < jsonArr.length(); i++)
+                {
+                    json = jsonArr.getJSONObject(i);
+                    if (json.getInt("id") == exerciseid)
+                    {
+                        json.put("done", true);
+                        jsonArr.put(i, json);
+                    }
+                    sessionEnded = sessionEnded && json.getBoolean("done");
+                }
+                sess.setExercises(jsonArr.toString());
+                sess.setActive(!sessionEnded);
+                sessionController.updateEntity(sess);
+                url = "patienthome";
+            } else
+            {
+                url = "/memory5phase1"
+                        + "?difficulty=" + difficulty
+                        + "&level=" + level
+                        + "&patientid=" + patientid
+                        + "&exerciseid=" + exerciseid
+                        + "&category=" + category
+                        + "&lastexercisepassed=" + lastexercisepassed
+                        + "&nelements=" + nelements
+                        + "&ntargets=" + ntargets
+                        + "&color=" + color
+                        + "&nRigheCol=" + nRigheCol
+                        + "&time=" + time
+                        + "&sessid=" + sessid;
+
+                //lastExerciseMem2Passed = false;
+            }
+        } else
+        {
+            // same difficulty different exercise
+            url = "/memory5phase1"
+                    + "?difficulty=" + difficulty
+                    + "&level=" + level
+                    + "&patientid=" + patientid
+                    + "&exerciseid=" + exerciseid
+                    + "&category=" + category
+                    + "&lastexercisepassed=" + passed
+                    + "&nelements=" + nelements
+                    + "&ntargets=" + ntargets
+                    + "&color=" + color
+                    + "&nRigheCol=" + nRigheCol
+                    + "&time=" + time
+                    + "&sessid=" + sessid;
+
+            //lastExerciseMem2Passed = passed;
         }
+        historyController.putEntity(history);
+        httpSess.setAttribute("diffVar10", diffVar);
+        return new ModelAndView("redirect:" + url);
     }
 
 
@@ -6302,153 +6200,137 @@ public class ExerciseService
             HttpServletRequest request, HttpServletResponse response) throws ServletException, IOException
     {
 
-        if (patientid == -1)
+        if (difficulty.equals("training") || difficulty.equals("demo"))
+            return new ModelAndView("redirect: patientrehabilitation");
+
+        int newLevel = changeDiffController.findChangedLevel(exerciseid, patientid, sessid, -1);
+
+
+        History history = historyController.findLastUnsolvedByUserAndExerciseAndSession(patientid, exerciseid, sessid)
+                .orElseThrow(() -> new IllegalStateException("An assigned history must be present"))
+                ;
+
+        history.setExid(exerciseid);
+        history.setPassed(passed);
+        history.setUserid(patientid);
+        history.setpTime(pTime);
+        history.setpCorrect(pCorrect);
+        history.setpMissed(pMissed);
+        history.setpWrong(pWrong);
+        history.setMaxtime((double) time * nelements);
+        history.setDifficulty(difficulty);
+
+
+
+        // Calculate performance
+        double ft = Double.NaN;
+        ft = fitnessController.calculateFitness(false, history);
+        history.setAbsperformance(ft);
+        ft = fitnessController.calculateFitness(true, history);
+        history.setRelperformance(ft);
+
+        Long t = LocalDateTime.now().toDateTime().getMillis();
+        history.setFinishTimestamp(t);
+        history.setLevel(level);
+        history.setSessid(sessid);
+
+
+        String url;
+        HttpSession httpSess = request.getSession();
+        Integer[] diffVar = (Integer[]) (httpSess.getAttribute("diffVar7"));
+
+        if ((lastexercisepassed && passed) || (newLevel != -1))
         {
-            if (difficulty.equals("training"))
+            // set difficulty
+            if (newLevel != -1)
             {
-                return new ModelAndView("redirect: patienttraining");
-            } else
-            {  //difficulty.equals("demo"))
-                return new ModelAndView("redirect: patientdemo");
-            }
-        } else
-        {
-            if (difficulty.equals("training") || difficulty.equals("demo"))
-            {
-                return new ModelAndView("redirect: patientrehabilitation");
+                level = newLevel;
             }
             else
             {
-                int newLevel = changeDiffController.findChangedLevel(exerciseid, patientid, sessid, -1);
+                level++;
+            }
+            history.setLevel(level);
+            if (level > 21)
+            { // Max level
+                MSRSession sess = sessionController.findEntity(sessid).orElse(null);
+                JSONArray jsonArr = new JSONArray(sess.getExercises());
+                JSONObject json;
+                boolean sessionEnded = true;
+                for (int i = 0; i < jsonArr.length(); i++)
+                {
+                    json = jsonArr.getJSONObject(i);
+                    if (json.getInt("id") == exerciseid)
+                    {
+                        json.put("done", true);
+                        jsonArr.put(i, json);
+                    }
+                    sessionEnded = sessionEnded && json.getBoolean("done");
+                }
+                sess.setExercises(jsonArr.toString());
+                sess.setActive(!sessionEnded);
+                sessionController.updateEntity(sess);
+                url = "patienthome";
+            } else
+            {
+                if (level >= 1 && level <= 7)
+                {
+                    difficulty = "easy";
+                }
+                else if (level >= 8 && level <= 14)
+                {
+                    difficulty = "medium";
+                }
+                else if (level >= 15 && level <= 21)
+                {
+                    difficulty = "difficult";
+                }
+                history.setDifficulty(difficulty);
+                Map<String, Object> parameters = createParametersExecfunct1(level, diffVar);
 
+                String newanswer = (String) (parameters.get("answer"));
+                Integer newtime = (Integer) (parameters.get("time"));
+                String newcolor = (String) (parameters.get("color"));
+                Integer newnelements = (Integer) (parameters.get("nelements"));
 
-                History history = historyController.findLastUnsolvedByUserAndExerciseAndSession(patientid, exerciseid, sessid)
-                        .orElseThrow(() -> new IllegalStateException("An assigned history must be present"))
+                url = "/execfunct1phase1"
+                        + "?difficulty=" + difficulty
+                        + "&level=" + level
+                        + "&patientid=" + patientid
+                        + "&exerciseid=" + exerciseid
+                        + "&category=" + category
+                        + "&lastexercisepassed=" + false
+                        + "&answer=" + newanswer
+                        + "&time=" + newtime
+                        + "&color=" + newcolor
+                        + "&nelements=" + newnelements
+                        + "&sessid=" + sessid
                 ;
 
-                history.setExid(exerciseid);
-                history.setPassed(passed);
-                history.setUserid(patientid);
-                history.setpTime(pTime);
-                history.setpCorrect(pCorrect);
-                history.setpMissed(pMissed);
-                history.setpWrong(pWrong);
-                history.setMaxtime((double) time * nelements);
-                history.setDifficulty(difficulty);
-
-
-
-                // Calculate performance
-                double ft = Double.NaN;
-                ft = fitnessController.calculateFitness(false, history);
-                history.setAbsperformance(ft);
-                ft = fitnessController.calculateFitness(true, history);
-                history.setRelperformance(ft);
-
-                Long t = LocalDateTime.now().toDateTime().getMillis();
-                history.setFinishTimestamp(t);
-                history.setLevel(level);
-                history.setSessid(sessid);
-
-
-                String url;
-                HttpSession httpSess = request.getSession();
-                Integer[] diffVar = (Integer[]) (httpSess.getAttribute("diffVar7"));
-
-                if ((lastexercisepassed && passed) || (newLevel != -1))
-                {
-                    // set difficulty
-                    if (newLevel != -1)
-                    {
-                        level = newLevel;
-                    }
-                    else
-                    {
-                        level++;
-                    }
-                    history.setLevel(level);
-                    if (level > 21)
-                    { // Max level
-                        MSRSession sess = sessionController.findEntity(sessid).orElse(null);
-                        JSONArray jsonArr = new JSONArray(sess.getExercises());
-                        JSONObject json;
-                        boolean sessionEnded = true;
-                        for (int i = 0; i < jsonArr.length(); i++)
-                        {
-                            json = jsonArr.getJSONObject(i);
-                            if (json.getInt("id") == exerciseid)
-                            {
-                                json.put("done", true);
-                                jsonArr.put(i, json);
-                            }
-                            sessionEnded = sessionEnded && json.getBoolean("done");
-                        }
-                        sess.setExercises(jsonArr.toString());
-                        sess.setActive(!sessionEnded);
-                        sessionController.updateEntity(sess);
-                        url = "patienthome";
-                    } else
-                    {
-                        if (level >= 1 && level <= 7)
-                        {
-                            difficulty = "easy";
-                        }
-                        else if (level >= 8 && level <= 14)
-                        {
-                            difficulty = "medium";
-                        }
-                        else if (level >= 15 && level <= 21)
-                        {
-                            difficulty = "difficult";
-                        }
-                        history.setDifficulty(difficulty);
-                        Map<String, Object> parameters = createParametersExecfunct1(level, diffVar);
-
-                        String newanswer = (String) (parameters.get("answer"));
-                        Integer newtime = (Integer) (parameters.get("time"));
-                        String newcolor = (String) (parameters.get("color"));
-                        Integer newnelements = (Integer) (parameters.get("nelements"));
-
-                        url = "/execfunct1phase1"
-                                + "?difficulty=" + difficulty
-                                + "&level=" + level
-                                + "&patientid=" + patientid
-                                + "&exerciseid=" + exerciseid
-                                + "&category=" + category
-                                + "&lastexercisepassed=" + false
-                                + "&answer=" + newanswer
-                                + "&time=" + newtime
-                                + "&color=" + newcolor
-                                + "&nelements=" + newnelements
-                                + "&sessid=" + sessid
-                        ;
-
-                        //lastExerciseFunEx1Passed = false;
-                    }
-                } else
-                {
-                    // same difficulty different exercise
-                    url = "/execfunct1phase1"
-                            + "?difficulty=" + difficulty
-                            + "&level=" + level
-                            + "&patientid=" + patientid
-                            + "&exerciseid=" + exerciseid
-                            + "&category=" + category
-                            + "&lastexercisepassed=" + passed
-                            + "&answer=" + answer
-                            + "&time=" + time
-                            + "&color=" + color
-                            + "&nelements=" + nelements
-                            + "&sessid=" + sessid
-                    ;
-
-                    //lastExerciseFunEx1Passed = passed;
-                }
-                historyController.putEntity(history);
-                httpSess.setAttribute("diffVar7", diffVar);
-                return new ModelAndView("redirect:" + url);
+                //lastExerciseFunEx1Passed = false;
             }
+        } else
+        {
+            // same difficulty different exercise
+            url = "/execfunct1phase1"
+                    + "?difficulty=" + difficulty
+                    + "&level=" + level
+                    + "&patientid=" + patientid
+                    + "&exerciseid=" + exerciseid
+                    + "&category=" + category
+                    + "&lastexercisepassed=" + passed
+                    + "&answer=" + answer
+                    + "&time=" + time
+                    + "&color=" + color
+                    + "&nelements=" + nelements
+                    + "&sessid=" + sessid
+            ;
+
+            //lastExerciseFunEx1Passed = passed;
         }
+        historyController.putEntity(history);
+        httpSess.setAttribute("diffVar7", diffVar);
+        return new ModelAndView("redirect:" + url);
     }
 
 

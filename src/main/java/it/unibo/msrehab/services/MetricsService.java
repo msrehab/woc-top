@@ -32,7 +32,6 @@ import java.util.stream.Collectors;
 @Controller
 public class MetricsService
 {
-
     private final Model model = JPAModel.getInstance();
     private final JSONSerializer serializer = new JSONSerializer();
 
@@ -72,11 +71,10 @@ public class MetricsService
 
     static
     {
-
         fields.addAll(Arrays.asList(
-                DATE,
                 USER_ID,
                 USER_NAME,
+                DATE,
                 TOTAL_TIME,
                 EFFECTIVE_TIME,
                 TOTAL_ATTEMPTS,
@@ -128,11 +126,6 @@ public class MetricsService
         displayNames.put(REL_MISSING_RESPONSES, "Omissioni (%)");
     }
 
-    private String getDateStringFromCreationTimestamp(History history)
-    {
-        return new LocalDate(history.getCreationTimestamp()).toString("dd-MM-yyyy");
-    }
-
     private Exercise getExercise(History history)
     {
         return model.getEntityController(Exercise.class)
@@ -147,7 +140,7 @@ public class MetricsService
                 .orElse(null); // Case where history has a deleted patient
     }
 
-    private Map<String, Object> computeSessionMetrics(Integer userId, String date, List<History> sessionHistory)
+    private Map<String, Object> computeSessionMetrics(Integer userId, LocalDate date, List<History> sessionHistory)
     {
 
         /*
@@ -287,7 +280,8 @@ public class MetricsService
         double relMissingResponses = missingResponses / totalResponses;
 
         HashMap<String, Object> metrics = new HashMap<>();
-        metrics.put(DATE, date);
+
+        metrics.put(DATE, date.toString("dd-MM-yyyy"));
 
         metrics.put(TOTAL_TIME, totalTime);
         metrics.put(EFFECTIVE_TIME, effectiveTime);
@@ -318,17 +312,8 @@ public class MetricsService
                 .getEntityController(MSRUser.class)
                 .getEntity(userId);
 
-        if(user != null)
-        {
-            metrics.put(USER_NAME, user.getName() + " " + user.getSurname());
-            metrics.put(USER_ID, user.getId());
-        }
-        else
-        {
-            metrics.put(USER_NAME, "");
-            metrics.put(USER_ID, "");
-        }
-
+        metrics.put(USER_NAME, user.getName() + " " + user.getSurname());
+        metrics.put(USER_ID, user.getId());
 
         return metrics;
     }
@@ -360,7 +345,7 @@ public class MetricsService
             @RequestParam(required = false) String phone
     )
     {
-        Map<Tuple<Integer, String>, List<History>> sessions = model.getEntityController(History.class)
+        Map<Tuple<Integer, LocalDate>, List<History>> sessions = model.getEntityController(History.class)
                 .getAllEntities()
                 .stream()
                 .filter(h -> checkUserId(h, userId))
@@ -368,16 +353,18 @@ public class MetricsService
                 .filter(h -> exerciseCategory == null || Arrays.asList(exerciseCategory).contains(getExercise(h).getCategory().toString()))
                 .filter(h -> exerciseName == null || Arrays.asList(exerciseName).contains(getExercise(h).getName().toString()))
                 .filter(h -> checkGroupId(h, userGroup))
-                .collect(Collectors.groupingBy(h -> {
-                    String date = getDateStringFromCreationTimestamp(h);
-                    return Tuple.of(h.getUserid(), date);
-                }));
+                .collect(Collectors.groupingBy(h -> Tuple.of(h.getUserid(), new LocalDate(h.getCreationTimestamp()))));
 
 
         List<Map<String, Object>> sessionMetricsList = sessions.keySet()
                 .stream()
-                .sorted(Comparator.comparing(tp -> getTimestamp(tp.second)))
-                .map(e -> computeSessionMetrics(e.first, e.second, sessions.get(e)))
+                .sorted(compareUserDateTuple())
+                .map(e -> computeSessionMetrics(
+                        e.first,
+                        e.second,
+                        sessions.get(e)
+                        )
+                )
                 .collect(Collectors.toList());
 
 
@@ -390,6 +377,22 @@ public class MetricsService
         return ResponseEntity.ok().body(
                 serializer.deepSerialize(metrics)
         );
+    }
+
+    private Comparator<Tuple<Integer, LocalDate>> compareUserDateTuple()
+    {
+        return (o1, o2) ->
+        {
+            if(o1.first < o2.first)
+                return -1;
+            else if(o1.first > o2.first)
+                return 1;
+            else if(o1.second.toDate().toInstant().toEpochMilli() < o2.second.toDate().toInstant().toEpochMilli())
+                return -1;
+            else if(o1.second.toDate().toInstant().toEpochMilli() > o2.second.toDate().toInstant().toEpochMilli())
+                return 1;
+            return 0;
+        };
     }
 
     private boolean checkUserId(History history, Integer[] ids)
@@ -434,20 +437,6 @@ public class MetricsService
             result = result && (userPhone != null && userPhone.contains(phone));
         }
         return result;
-    }
-
-    DateTimeFormatter dateFormatter = new DateTimeFormatterBuilder()
-            .appendDayOfMonth(1)
-            .appendLiteral("-")
-            .appendMonthOfYear(1)
-            .appendLiteral("-")
-            .appendYear(4, 4)
-            .toFormatter();
-
-    private long getTimestamp(String dateString)
-    {
-        LocalDate date = LocalDate.parse(dateString, dateFormatter);
-        return date.toDate().toInstant().toEpochMilli();
     }
 
 }

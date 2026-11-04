@@ -12,12 +12,12 @@ import java.util.stream.Collectors;
 
 
 /**
- * Collector to gather data into a json object
- * {
- *     fields : [fields],
- *     displayNames : {display names for each field},
- *     data : [list of data]
- * }
+ * Collector to gather data into a json object<br>
+ * {<br>
+ *     fields : [fields],<br>
+ *     displayNames : {display names for each field},<br>
+ *     data : [list of data {field : value}]<br>
+ * }<br>
  * @param <T>
  */
 public class DataJsonCollector<T> implements Collector<T, List<Map<String, Object>>, String>
@@ -26,7 +26,7 @@ public class DataJsonCollector<T> implements Collector<T, List<Map<String, Objec
     public static final String DISPLAY_NAMES = "displayNames";
     public static final String DATA = "data";
 
-    public static final Object NULL_VALUE = "null"; // Used to avoid null pointer exceptions
+    public static final Object NULL_VALUE = "null";
 
     private final Map<String, Function<T, Object>> suppliers = new LinkedHashMap<>();
     private final Map<String, String> displayNames = new LinkedHashMap<>();
