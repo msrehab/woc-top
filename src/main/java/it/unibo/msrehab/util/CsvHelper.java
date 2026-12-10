@@ -40,16 +40,7 @@ public class CsvHelper {
         int errCode=-1;
         
         try {
-            String sql;
-            //if("msruser".equals(table)) {
-                sql = String.format(sqlCommand, table, condition);
-            //}
-            //else if("hystory".equals(table)) {
-            //    sql = String.format(sqlCommand2, table);
-            //}
-            //else {
-            //    sql = String.format(sqlCommand, table);
-            //}
+            String sql = String.format(sqlCommand, table, condition);
             
             String[] soCommands = String.format(soCommand, dbPath).split(" ");
             
@@ -92,34 +83,4 @@ public class CsvHelper {
         }
         return sb.toString();
     }
-            
-            
-//            String exportCommand = "/usr/bin/sqlite3 -header -csv /Users/floriano/NetBeansProjects/MS-rehabilitation/MS-rehab/MS-rehab.db \"select * from clinicalprofile;\"";
-//            CommandLine cmdLine = new CommandLine("sqlite3");
-//            //cmdLine.addArgument("-header");
-//            //cmdLine.addArgument("-csv");
-//            cmdLine.addArgument("/Users/floriano/NetBeansProjects/MS-rehabilitation/MS-rehab/MS-rehab.db");
-//            cmdLine.addArgument("'select * from clinicalprofile;'");
-//            
-//            DefaultExecutor executor = new DefaultExecutor();
-//            //executor.setExitValue(1);
-//            ExecuteWatchdog watchdog = new ExecuteWatchdog(60000);
-//            executor.setWatchdog(watchdog);
-//            int exitValue = executor.execute(cmdLine);
-//            
-//            //String homeDirectory = System.getProperty("user.home");
-////            String dir = System.getProperty("user.dir");
-////            String u = System.getProperty("user.name");
-////            Process pr = Runtime.getRuntime().exec(exportCommand);
-////            int exitCode = pr.waitFor();
-////            BufferedReader buf = new BufferedReader(new InputStreamReader(pr.getInputStream()));
-////            while ((line=buf.readLine())!=null) {
-////                System.out.println(line);
-////            }
-//            return exitValue;
-//        } catch (IOException ex) {
-//            logger.error("...export failed" + ex.getMessage());
-//        }        
-//        return -1;
-//    }
 }

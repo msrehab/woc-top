@@ -26,6 +26,8 @@ import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.servlet.ModelAndView;
 
+
+
 /**
  *
  * @author danger
@@ -160,8 +162,7 @@ public class StatisticService
 
         return new ModelAndView("patientgraphoverview_new")
                 .addObject("userId", patientid)
-                .addObject("exerciseCategory", kind)
-                ;
+                .addObject("exerciseCategory", kind);
     }
 
     /**
@@ -210,14 +211,12 @@ public class StatisticService
             @RequestParam Integer groupid
     )
     {
-
         if (!CookiesManager.isUserLogged(request) || !CookiesManager.isUserAdmin(request))
             return new ModelAndView("login");
 
 
         return new ModelAndView("patientgraphoverview_new")
-                .addObject("groupId", groupid)
-                ;
+                .addObject("groupId", groupid);
     }
 
 
@@ -232,8 +231,7 @@ public class StatisticService
 
         return new ModelAndView("patient-statistics-downloader")
                 .addObject("patients", patients)
-                .addObject("downloadForm", new DownloadForm())
-                ;
+                .addObject("downloadForm", new DownloadForm());
     }
 
     public static class DownloadForm

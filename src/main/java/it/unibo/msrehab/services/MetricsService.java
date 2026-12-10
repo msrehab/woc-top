@@ -8,10 +8,6 @@ import it.unibo.msrehab.model.entities.History;
 import it.unibo.msrehab.model.entities.MSRUser;
 import it.unibo.msrehab.util.Tuple;
 import org.joda.time.LocalDate;
-import org.joda.time.format.DateTimeFormatter;
-import org.joda.time.format.DateTimeFormatterBuilder;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Controller;
@@ -47,26 +43,27 @@ public class MetricsService
     public static final String COMPLETED_ATTEMPTS = "completed_attempts";
     public static final String INTERRUPTED_ATTEMPTS = "interrupted_attempts";
     public static final String PASSED_ATTEMPTS = "passed_attempts";
-    private static final String FAILED_ATTEMPTS = "failed_attempts";
+    public static final String FAILED_ATTEMPTS = "failed_attempts";
     public static final String MEAN_PERFORMANCE = "mean_performance";
-    private static final String MAX_LEVEL_REACHED = "max_level_reached";
-    private static final String TOTAL_RESPONSES = "total_responses";
-    private static final String CORRECT_RESPONSES = "correct_responses";
-    private static final String WRONG_RESPONSES = "wrong_responses";
-    private static final String MISSING_RESPONSES = "missing_responses";
-    private static final String REL_COMPLETED_ATTEMPTS = "rel_completed_attempts";
-    private static final String REL_INTERRUPTED_ATTEMPTS = "rel_interrupted_attempts";
-    private static final String REL_PASSED_ATTEMPTS = "rel_passed_attempts";
-    private static final String REL_FAILED_ATTEMPTS = "rel_failed_attempts";
-    private static final String REL_CORRECT_RESPONSES = "rel_correct_responses";
-    private static final String REL_WRONG_RESPONSES = "rel_wrong_responses";
-    private static final String REL_MISSING_RESPONSES = "rel_missing_responses";
+    public static final String MAX_LEVEL_REACHED = "max_level_reached";
+    public static final String TOTAL_RESPONSES = "total_responses";
+    public static final String CORRECT_RESPONSES = "correct_responses";
+    public static final String WRONG_RESPONSES = "wrong_responses";
+    public static final String MISSING_RESPONSES = "missing_responses";
+    public static final String REL_COMPLETED_ATTEMPTS = "rel_completed_attempts";
+    public static final String REL_INTERRUPTED_ATTEMPTS = "rel_interrupted_attempts";
+    public static final String REL_PASSED_ATTEMPTS = "rel_passed_attempts";
+    public static final String REL_FAILED_ATTEMPTS = "rel_failed_attempts";
+    public static final String REL_CORRECT_RESPONSES = "rel_correct_responses";
+    public static final String REL_WRONG_RESPONSES = "rel_wrong_responses";
+    public static final String REL_MISSING_RESPONSES = "rel_missing_responses";
 
-    private static final String USER_NAME = "user_name";
-    private static final String USER_ID = "user_id";
+    public static final String USER_NAME = "user_name";
+    public static final String USER_ID = "user_id";
 
     public static final Map<String, String> displayNames = new HashMap<>();
     public static final List<String> fields = new ArrayList<>();
+
 
 
     static
@@ -140,9 +137,10 @@ public class MetricsService
                 .orElse(null); // Case where history has a deleted patient
     }
 
+
+
     private Map<String, Object> computeSessionMetrics(Integer userId, LocalDate date, List<History> sessionHistory)
     {
-
         /*
         Metriche calcolate per ogni sessione di esercizi. Si possono poi calcolare per gli esercizi singoli
         */
@@ -345,9 +343,11 @@ public class MetricsService
             @RequestParam(required = false) String phone
     )
     {
+
         Map<Tuple<Integer, LocalDate>, List<History>> sessions = model.getEntityController(History.class)
                 .getAllEntities()
                 .stream()
+                .filter(h -> !isOutlier(h))
                 .filter(h -> checkUserId(h, userId))
                 .filter(h -> checkEmailAndPhone(h, email, phone))
                 .filter(h -> exerciseCategory == null || Arrays.asList(exerciseCategory).contains(getExercise(h).getCategory().toString()))
@@ -394,6 +394,23 @@ public class MetricsService
             return 0;
         };
     }
+
+
+    /**
+     Maximum number of minutes to complete an exercise
+     Exercises that required more time are treated as outliers: probably the user left the exercise open for too long.
+     */
+    private static final int MAX_EXERCISE_MINUTES = 10;
+
+
+    /**
+     * Remove outliers: edge cases that mess up the statistics
+     */
+    private boolean isOutlier(History history)
+    {
+        return history.isSolved() && (history.getFinishTimestamp() - history.getCreationTimestamp()) / 60000.0 > MAX_EXERCISE_MINUTES;
+    }
+
 
     private boolean checkUserId(History history, Integer[] ids)
     {

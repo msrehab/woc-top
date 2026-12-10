@@ -11,6 +11,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
 
+
 @Controller
 public class DataJsonService
 {
@@ -39,7 +40,6 @@ public class DataJsonService
                                 .addColumn("phone", MSRUser::getPhone)
                                 .addColumn("center", MSRUser::getCid)
                                 .addColumn("group", MSRUser::getGid)
-
                 );
         return ResponseEntity.ok(json);
     }

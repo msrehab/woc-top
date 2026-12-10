@@ -110,7 +110,7 @@ function createCSV(columns, rows, delimeter=",")
 	csv += "\n";
 	rows.forEach(row => {
 		columns.forEach(col => {
-			csv += row[col] + delimeter
+			csv += String(row[col]) + delimeter
 		})
 		csv += "\n";
 	})
