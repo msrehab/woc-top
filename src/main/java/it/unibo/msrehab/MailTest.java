@@ -32,14 +32,11 @@ public class MailTest
                 .withSessionTimeout(120000)
                 .buildMailer();
 
-        mailer.sendMail(email).thenRun(() ->
-        {
-            try
-            {
-                mailer.close();
-            }
-            catch (Exception ignored){}
-        });
+
+
+        mailer.sendMail(email).get();
+
+        mailer.close();
 
     }
 
