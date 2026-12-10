@@ -42,15 +42,15 @@ public class SendMail
      *
      * @param to
      * @param subject
-     * @param mex
+     * @param message
      */
-    public static void sendMail(String to, String subject, String mex)
+    public static void sendMail(String to, String subject, String message)
     {
         Email email = EmailBuilder.startingBlank()
                 .from(from)
                 .to(to)
                 .withSubject(subject)
-                .withPlainText(mex)
+                .withPlainText(message)
                 .buildEmail();
 
         Mailer mailer = MailerBuilder
@@ -76,7 +76,11 @@ public class SendMail
         });
         th.start();
     }
-        
+
+    /**
+     * Sends the user credentials to the user's mail
+     * @param user
+     */
     public static void sendCredentials(MSRUser user)
     {
         String message = "Le tue credenziali di accesso:\n"
@@ -94,13 +98,13 @@ public class SendMail
      *
      * @param to
      * @param subject
-     * @param mex
+     * @param message
      * @param fileName
      */
     public static void sendMail(
             String to,
             String subject,
-            String mex,
+            String message,
             String fileName)
     {
         DataSource source = new FileDataSource(fileName);
@@ -109,7 +113,7 @@ public class SendMail
                 .from(from)
                 .to(to)
                 .withSubject(subject)
-                .withPlainText(mex)
+                .withPlainText(message)
                 .withAttachment(fileName, source)
                 .buildEmail();
 
