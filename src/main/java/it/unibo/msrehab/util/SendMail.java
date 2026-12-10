@@ -30,6 +30,7 @@ public class SendMail
     private static final String gmailUsername = "msrehabmail@gmail.com";
     private static final String gmailPassword = "msrehab123";
 
+
     private static final String gmailAppPassword = "eioazsyyhtmtgwjo"; // Google app password
 
 
