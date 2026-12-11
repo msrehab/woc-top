@@ -49,6 +49,9 @@ public class DataJsonCollector<T> implements Collector<T, List<Map<String, Objec
     @Override
     public Supplier<List<Map<String, Object>>> supplier()
     {
+        if(!suppliers.keySet().containsAll(displayNames.keySet()))
+            throw new IllegalArgumentException("Some display names ["+String.join(", ", displayNames.keySet()) + "] not in ["+ String.join(", ", suppliers.keySet()) +"]");
+
         return ArrayList::new;
     }
 
@@ -84,6 +87,7 @@ public class DataJsonCollector<T> implements Collector<T, List<Map<String, Objec
     @Override
     public Function<List<Map<String, Object>>, String> finisher()
     {
+
         return data -> {
             Map<String, String> displayNames = suppliers.keySet()
                     .stream()

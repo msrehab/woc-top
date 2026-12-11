@@ -1,9 +1,6 @@
 package it.unibo.msrehab.util;
 
-import java.util.Comparator;
-import java.util.HashMap;
-import java.util.Map;
-import java.util.Random;
+import java.util.*;
 import java.util.function.Function;
 
 /**
@@ -17,10 +14,17 @@ public class RandomComparator<T> implements Comparator<T>
 
     private final Random random = new Random();
 
+    private final Map<Object, Double> values = new IdentityHashMap<>();
+
+
+
+
     @Override
     public int compare(T t0, T t1)
     {
-        return (int) Math.signum(random.nextDouble() - 0.5);
+        values.putIfAbsent(t0, random.nextDouble());
+        values.putIfAbsent(t1, random.nextDouble());
+        return (int) Math.signum(values.get(t0) - values.get(t1));
     }
 
 }
